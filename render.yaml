@@ -1,0 +1,21 @@
+# Optional paid hosting; review costs before applying this Blueprint.
+services:
+  - type: web
+    name: demencare-backend
+    runtime: python
+    plan: starter
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: DEMENCARE_CLOUD
+        value: "1"
+      - key: DEMENCARE_DB
+        value: /opt/render/project/src/storage/demencare.sqlite3
+      - key: DEMENCARE_CAREGIVER_KEY
+        generateValue: true
+    disk:
+      name: demencare-sqlite
+      mountPath: /opt/render/project/src/storage
+      sizeGB: 1

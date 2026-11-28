@@ -11,6 +11,8 @@ from typing import Literal
 ROOT=Path(__file__).parent
 DB=Path(os.getenv('DEMENCARE_DB',str(ROOT/'demencare.sqlite3')))
 CAREGIVER_KEY=os.getenv('DEMENCARE_CAREGIVER_KEY','demo-caregiver')
+if os.getenv('DEMENCARE_CLOUD')=='1' and (len(CAREGIVER_KEY)<24 or CAREGIVER_KEY=='demo-caregiver'):
+    raise RuntimeError('A private cloud demo key is required')
 TZ=ZoneInfo('Asia/Kuala_Lumpur')
 UTC=timezone.utc
 
@@ -120,12 +122,13 @@ def delete(id:str):
     return {'ok':True}
 @app.post('/api/pairing-code',dependencies=[Depends(caregiver)])
 def code():
-    code=secrets.token_hex(4)
+    code=secrets.token_hex(8)
     with db() as c: setmeta(c,'pair_code',code);setmeta(c,'pair_expiry',stamp(now()+timedelta(minutes=5)))
     return {'code':code}
 @app.post('/api/pair')
 def pair(p:Pair):
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
         code=getmeta(c,'pair_code'); exp=getmeta(c,'pair_expiry')
         if not code or not exp or now()>datetime.fromisoformat(exp) or not hmac.compare_digest(code,p.code): raise HTTPException(403,'Invalid or expired code')
         token=secrets.token_urlsafe(32);setmeta(c,'device_token',token);setmeta(c,'pair_code','');setmeta(c,'last_seen',stamp())
@@ -185,3 +188,8 @@ def update_fact(id:str,p:PersonalFact): return save_fact(p,id)
 def delete_fact(id:str):
     with db() as c: c.execute('DELETE FROM facts WHERE id=?',(id,))
     return {'ok':True}
+
+@app.get('/healthz')
+def health():
+    with db() as c: c.execute('SELECT 1 FROM meta LIMIT 1').fetchone()
+    return {'status':'ok','storage':'sqlite','mode':'fictional-demo'}
